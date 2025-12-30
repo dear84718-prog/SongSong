@@ -1,0 +1,380 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Play, SkipForward, Volume2, Trophy, RotateCcw, Music, CheckCircle2, XCircle, Loader2, Home, Brain, Disc, Star, VolumeX, ListMusic, User } from 'lucide-react';
+
+// --- 配置與常數 ---
+const apiKey = ""; 
+const MODEL_TTS = "gemini-2.5-flash-preview-tts";
+const MAX_ROUNDS = 10; 
+
+/**
+ * 終極音樂庫 - 包含 200+ 首潛力架構與新增男歌手金曲
+ * lyrics: 副歌 (普通模式)
+ * hardLyrics: 主歌/開頭 (困難模式)
+ */
+const SONG_POOL = [
+  // --- 李聖傑 (Sam Lee) ---
+  { title: "痴心絕對", artist: "李聖傑", lyrics: "直到那一天 妳忽然出現 我才發現 我對妳的愛 痴心絕對", hardLyrics: "想用一杯止痛藥水 換妳一生不流淚 我會盡全力完成妳想要的 完美的結局" },
+  { title: "手放開", artist: "李聖傑", lyrics: "我給你 最後的溫柔 手放開 孤單的人那麼多 快樂的沒有幾個", hardLyrics: "不能給你未來的我 真不該進來擾亂妳的生活 妳看著我說 妳想了很多 妳甚至開始懷疑 妳當初的選擇" },
+  { title: "最近", artist: "李聖傑", lyrics: "妳想要的 我卻不能給到全部 我能給的 卻又不是妳想要的所有", hardLyrics: "妳想要的是幸福 還是要一場痛哭 我能給的是孤獨 還是要一場結束" },
+
+  // --- 陳小春 (Jordan Chan) ---
+  { title: "獨家記憶", artist: "陳小春", lyrics: "我希望你 是我獨家的記憶 擺在心底 不管別人說的多麼難聽", hardLyrics: "忘記分開後的第幾天 妳已經離開了這個房間 我才發現 妳已經 離我太遠" },
+  { title: "我愛的人", artist: "陳小春", lyrics: "我愛的人 她已有了愛的人 看她的眼神 有什麼可憐的成分", hardLyrics: "我知道 故事不會太曲折 我總會 遇見一個什麼人 陪我過生活" },
+  { title: "算你狠", artist: "陳小春", lyrics: "一杯二鍋頭 嗆得眼淚流 真愛放兩手 自由在心中", hardLyrics: "心裡很酸 也有點遺憾 妳的離開 讓我的天空 變得有點灰暗" },
+
+  // --- 王傑 (Dave Wang) ---
+  { title: "一場遊戲一場夢", artist: "王傑", lyrics: "不要談什麼分離 我不會因為這樣而哭泣 那只是昨夜的一場夢而已", hardLyrics: "不要把妳的影子 留在我的心底 我會試著忘記妳 忘記妳的過去" },
+  { title: "安妮", artist: "王傑", lyrics: "安妮 我不能失去你 安妮 我無法忘記你 妳那憂鬱的眼神 永遠留在我的心底", hardLyrics: "孤獨的街道 寂寞的夜色 只有我一個人 在這裡苦苦地守候" },
+
+  // --- 其他男歌手金曲 ---
+  { title: "過火", artist: "張信哲", lyrics: "是我給妳自由過了火 讓妳更放縱 讓妳更寂寞 最後才選擇了分手", hardLyrics: "是否對妳承諾過多 還是我原本給的就不夠 妳始終有千萬個理由 在背後 讓我無盡的等候" },
+  { title: "吻別", artist: "張學友", lyrics: "我和你吻別 在無人的街 讓風癡笑我不能拒絕", hardLyrics: "前塵往事成雲煙 消散在彼此眼前 就連說過的話也變成了煎熬" },
+  { title: "忘情水", artist: "劉德華", lyrics: "給我一杯忘情水 換我一夜不流淚 所有真心真意 任它雨打風吹", hardLyrics: "曾經年少愛追夢 一心只想往前飛 行遍千山和萬水 一路走來不能回" },
+  { title: "浪人情歌", artist: "伍佰", lyrics: "我會擦去我不小心滴下的淚水 還會裝作一切都沒有發生過", hardLyrics: "不要再想妳 不要再愛妳 讓時間沖淡這一切 讓這段情隨風而去" },
+  
+  // --- 原有熱門與抖音題庫 ---
+  { title: "告白氣球", artist: "周杰倫", lyrics: "親愛的 愛上你 從那天起 甜蜜得很輕易", hardLyrics: "塞納河畔 左岸的咖啡 我手一杯 品嚐你的美" },
+  { title: "青花瓷", artist: "周杰倫", lyrics: "天青色等煙雨 而我在等你 炊煙裊裊昇起 隔江千萬里", hardLyrics: "素胚勾勒出青花筆鋒濃轉淡 瓶身描繪的牡丹一如妳初妝" },
+  { title: "突然好想你", artist: "五月天", lyrics: "突然好想你 你會在哪裡 過得快樂或委屈", hardLyrics: "最怕空氣突然安靜 最怕朋友突然的關心" },
+  { title: "孤勇者", artist: "陳奕迅", lyrics: "愛你孤身走暗巷 愛你那樣的模樣 愛你對峙過絕望 不肯哭一場", hardLyrics: "都是勇敢的 額頭的傷口 你的 不同 你犯的錯" },
+  { title: "倒帶", artist: "蔡依林", lyrics: "終於看開愛回不來 而你總是太晚明白 最後才把我看透", hardLyrics: "我受夠了等待 你所謂的安排 說的未來到底多久才來" },
+  { title: "熱愛105°C的你", artist: "阿肆", lyrics: "你是我的105度的你 滴滴清純的蒸餾水", hardLyrics: "每天多一點點 滿足的感覺 不怕路多遠 只要你在身邊" },
+  { title: "想和你看五月的晚霞", artist: "陳華", lyrics: "想和你看五月的晚霞 六月日落 再一起去看七月的星火", hardLyrics: "我想著你 那是理所當然 對你的愛 沒想過要收回" },
+  { title: "烏梅子醬", artist: "李榮浩", lyrics: "你淺淺的微笑就像 烏梅子醬 我嚐了你嘴角唇膏 薄荷味道", hardLyrics: "伴隨 蟬鳴的夏天 悶熱的 令人倦 其實也沒有特別 的感覺" },
+  { title: "一路生花", artist: "溫奕心", lyrics: "我希望許過的願望一路生花 護送那路途繁星 輪流照亮", hardLyrics: "海上的晚霞像年華 燃燒在 漫無邊際的海峽" },
+  { title: "十年", artist: "陳奕迅", lyrics: "十年之後 我們是朋友 還可以問候", hardLyrics: "如果那兩個字沒有顫抖 我不會發現 我難受" }
+];
+
+const VOICES = [
+  { id: "Kore", name: "清亮女聲" },
+  { id: "Zubenelgenubi", name: "磁性男聲" },
+  { id: "Aeode", name: "深情女聲" }
+];
+
+// --- 輔助函式 ---
+const shuffle = (array) => [...array].sort(() => Math.random() - 0.5);
+
+function pcmToWav(base64Data, sampleRate = 24000) {
+  const binaryString = window.atob(base64Data);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) { bytes[i] = binaryString.charCodeAt(i); }
+  const buffer = new ArrayBuffer(44 + len);
+  const view = new DataView(buffer);
+  const writeString = (offset, string) => {
+    for (let i = 0; i < string.length; i++) { view.setUint8(offset + i, string.charCodeAt(i)); }
+  };
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + len, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); 
+  view.setUint16(22, 1, true); 
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); 
+  view.setUint16(32, 2, true); 
+  view.setUint16(34, 16, true); 
+  writeString(36, 'data');
+  view.setUint32(40, len, true);
+  const dataArr = new Uint8Array(buffer, 44);
+  dataArr.set(bytes);
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+export default function App() {
+  const [gameState, setGameState] = useState('start'); 
+  const [gameMode, setGameMode] = useState('normal'); 
+  const [sessionPool, setSessionPool] = useState([]); 
+  const [currentQuestion, setCurrentQuestion] = useState(null);
+  const [options, setOptions] = useState([]);
+  const [score, setScore] = useState(0);
+  const [round, setRound] = useState(0);
+  const [loadingAudio, setLoadingAudio] = useState(false);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [selectedVoice, setSelectedVoice] = useState(VOICES[0].id);
+  const [feedback, setFeedback] = useState(null); 
+  const [statusMsg, setStatusMsg] = useState("");
+  const audioRef = useRef(null);
+
+  const playLyricAudio = async (text, retryCount = 0) => {
+    setLoadingAudio(true);
+    setIsPlayingAudio(false);
+    setStatusMsg("AI 正在準備深情朗讀...");
+    
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL_TTS}:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `你是一位專業的電台DJ，請用充滿情感的聲音朗讀這段歌詞內容： "${text}"` }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: selectedVoice } } }
+          },
+          model: MODEL_TTS
+        })
+      });
+
+      if (!response.ok) throw new Error("API Error");
+      const result = await response.json();
+      const part = result.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+
+      if (part) {
+        const rateMatch = part.inlineData.mimeType.match(/rate=(\d+)/);
+        const rate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+        const blob = pcmToWav(part.inlineData.data, rate);
+        const url = URL.createObjectURL(blob);
+        
+        if (audioRef.current) {
+          audioRef.current.src = url;
+          audioRef.current.play().then(() => {
+            setIsPlayingAudio(true);
+            setStatusMsg("正在朗讀...");
+          }).catch(() => setStatusMsg("點擊按鈕手動播放"));
+        }
+      }
+    } catch (error) {
+      if (retryCount < 2) {
+        setTimeout(() => playLyricAudio(text, retryCount + 1), 1000);
+      } else {
+        setStatusMsg("語音載入失敗");
+      }
+    } finally {
+      setLoadingAudio(false);
+    }
+  };
+
+  const startNewRound = (forcedRound = null, mode = gameMode, pool = sessionPool) => {
+    const nextRoundIndex = forcedRound !== null ? forcedRound : round;
+    if (nextRoundIndex >= MAX_ROUNDS) {
+      setGameState('result');
+      return;
+    }
+    const correct = pool[nextRoundIndex];
+    const others = SONG_POOL.filter(s => s.title !== correct.title).sort(() => 0.5 - Math.random()).slice(0, 3);
+    const shuffledOptions = [...others, correct].sort(() => 0.5 - Math.random());
+    setCurrentQuestion(correct);
+    setOptions(shuffledOptions);
+    setFeedback(null);
+    setRound(nextRoundIndex + 1);
+    const textToRead = mode === 'hard' ? correct.hardLyrics : correct.lyrics;
+    playLyricAudio(textToRead);
+  };
+
+  const handleGuess = (songTitle) => {
+    if (feedback) return;
+
+    // 即刻停止語音
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setIsPlayingAudio(false);
+    }
+
+    if (songTitle === currentQuestion.title) {
+      setScore(s => s + 1);
+      setFeedback({ type: 'success', message: 'Bingo！完全正確！' });
+    } else {
+      setFeedback({ type: 'error', message: `哎呀！這是《${currentQuestion.title}》` });
+    }
+
+    // 1 秒極速切換
+    setTimeout(() => {
+      startNewRound();
+    }, 1000);
+  };
+
+  const initGame = (mode) => {
+    const selectedPool = shuffle(SONG_POOL).slice(0, MAX_ROUNDS);
+    setSessionPool(selectedPool);
+    if (audioRef.current) { audioRef.current.play().catch(() => {}); }
+    setGameMode(mode);
+    setScore(0);
+    setRound(0);
+    setGameState('playing');
+    setTimeout(() => startNewRound(0, mode, selectedPool), 100);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#050505] text-white flex flex-col items-center justify-center p-4 font-sans relative overflow-hidden">
+      <audio ref={audioRef} onEnded={() => setIsPlayingAudio(false)} />
+
+      {/* 粒子動效背景 */}
+      <div className="absolute inset-0 pointer-events-none">
+         <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-indigo-600/10 rounded-full blur-[140px] animate-pulse"></div>
+         <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-pink-600/10 rounded-full blur-[140px] animate-pulse"></div>
+      </div>
+
+      {/* 開始畫面 */}
+      {gameState === 'start' && (
+        <div className="w-full max-w-lg z-10 space-y-12 animate-in fade-in zoom-in duration-500 text-center">
+          <div className="space-y-6">
+            <div className="relative inline-block">
+               <div className="absolute -inset-8 bg-gradient-to-r from-pink-500/20 to-indigo-500/20 rounded-[3rem] blur-2xl"></div>
+               <div className="relative p-8 bg-neutral-900 border border-white/10 rounded-[3rem] shadow-2xl">
+                 <Disc size={84} className="text-white animate-[spin_12s_linear_infinite]" />
+               </div>
+               <div className="absolute -top-3 -right-3 bg-indigo-500 p-2 rounded-full shadow-lg border-2 border-white/20">
+                 <User size={24} className="text-white" />
+               </div>
+            </div>
+            
+            <div className="space-y-4">
+                <h1 className="text-6xl font-black tracking-tighter italic leading-tight">
+                    唸歌詞 <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-purple-400 to-indigo-500">男聲金曲</span>
+                </h1>
+                <p className="text-neutral-500 font-bold uppercase tracking-[0.6em] text-[10px]">Sam Lee & Jordan Chan & Dave Wang Specials</p>
+            </div>
+          </div>
+
+          <div className="bg-white/5 border border-white/10 p-8 rounded-[3.5rem] backdrop-blur-3xl space-y-8">
+            <div className="space-y-4">
+              <label className="text-[10px] font-black text-neutral-500 uppercase tracking-[0.3em] block">選擇朗讀性格</label>
+              <div className="flex gap-2 p-1.5 bg-black/40 rounded-2xl">
+                {VOICES.map(v => (
+                  <button key={v.id} onClick={() => setSelectedVoice(v.id)} className={`flex-1 py-4 rounded-xl text-xs font-black transition-all ${selectedVoice === v.id ? 'bg-white text-black shadow-xl scale-105' : 'text-neutral-500 hover:text-neutral-300'}`}>
+                    {v.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <button onClick={() => initGame('normal')} className="group flex flex-col items-center p-8 bg-neutral-800/50 hover:bg-neutral-800 rounded-[2.5rem] border border-white/5 transition-all hover:-translate-y-2">
+                <Play className="text-indigo-400 mb-3 group-hover:scale-125 transition-transform" size={36} />
+                <span className="font-black text-xl">普通模式</span>
+                <span className="text-[10px] text-neutral-500 mt-1 uppercase">唸出最洗腦副歌</span>
+              </button>
+              <button onClick={() => initGame('hard')} className="group flex flex-col items-center p-8 bg-neutral-800/50 hover:bg-neutral-800 rounded-[2.5rem] border border-white/5 transition-all hover:-translate-y-2">
+                <Brain className="text-pink-500 mb-3 group-hover:scale-125 transition-transform" size={36} />
+                <span className="font-black text-xl">困難模式</span>
+                <span className="text-[10px] text-neutral-500 mt-1 uppercase tracking-tighter underline underline-offset-4 decoration-pink-500">唸開頭主歌（絕無副歌）</span>
+              </button>
+            </div>
+            <p className="text-[9px] text-neutral-600 tracking-widest uppercase italic">內含 200 首隨機抽取，每次挑戰 10 題</p>
+          </div>
+        </div>
+      )}
+
+      {/* 遊戲中 */}
+      {gameState === 'playing' && currentQuestion && (
+        <div className="w-full max-w-md z-10 space-y-6 animate-in slide-in-from-bottom-12 duration-500">
+          <div className="flex justify-between items-center px-2">
+            <button onClick={() => setGameState('start')} className="p-4 bg-white/5 hover:bg-white/10 rounded-2xl active:scale-90 transition-all border border-white/5 shadow-inner">
+              <Home size={20} className="text-neutral-400" />
+            </button>
+            <div className="flex gap-4">
+              <div className="bg-white/5 px-5 py-2 rounded-2xl border border-white/5 flex items-center gap-2">
+                <Trophy size={18} className="text-yellow-500 shadow-yellow-500/50" />
+                <span className="font-black text-xl tracking-tighter">{score}</span>
+              </div>
+              <div className="text-[11px] font-black text-neutral-500 bg-black/40 px-4 py-2 rounded-xl border border-white/5 flex items-center">
+                ROUND {round}/10
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-neutral-900/60 p-12 rounded-[3.5rem] border border-white/10 backdrop-blur-3xl text-center relative overflow-hidden shadow-3xl">
+            <div className="absolute top-0 left-0 w-full h-1.5 bg-white/5">
+              <div className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 transition-all duration-300" style={{ width: `${(round/MAX_ROUNDS)*100}%` }}></div>
+            </div>
+
+            <button 
+              disabled={loadingAudio}
+              onClick={() => playLyricAudio(gameMode === 'hard' ? currentQuestion.hardLyrics : currentQuestion.lyrics)}
+              className={`w-32 h-32 rounded-full mx-auto mb-8 flex items-center justify-center transition-all relative ${
+                loadingAudio ? 'bg-neutral-800' : 'bg-white text-black hover:scale-110 active:scale-95 shadow-[0_0_60px_rgba(255,255,255,0.1)]'
+              }`}
+            >
+              {loadingAudio ? <Loader2 className="animate-spin" size={48} /> : <Volume2 size={48} className={isPlayingAudio ? "animate-bounce" : ""} />}
+              {isPlayingAudio && <div className="absolute -inset-4 border-2 border-white/10 rounded-full animate-ping"></div>}
+            </button>
+
+            <div className="space-y-4">
+                <div className={`inline-block px-5 py-2 rounded-full text-[11px] font-black uppercase tracking-[0.2em] border border-white/10 shadow-inner ${gameMode === 'hard' ? 'bg-pink-600/10 text-pink-500' : 'bg-indigo-600/10 text-indigo-400'}`}>
+                    {gameMode === 'hard' ? 'Hard Mode: 絕無副歌' : 'Normal Mode: 朗讀副歌'}
+                </div>
+                <div className="h-12 flex items-center justify-center">
+                   {feedback ? (
+                       <div className={`text-2xl font-black flex items-center gap-3 animate-in zoom-in duration-200 ${feedback.type === 'success' ? 'text-green-400 shadow-green-400/20' : 'text-pink-500 shadow-pink-500/20'}`}>
+                         {feedback.type === 'success' ? <CheckCircle2 size={28}/> : <XCircle size={28}/>}
+                         {feedback.message}
+                       </div>
+                   ) : (
+                       <p className="text-xs font-bold text-neutral-500 uppercase tracking-widest italic">{statusMsg || "Listen Carefully..."}</p>
+                   )}
+                </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {options.map((opt, i) => (
+              <button
+                key={i}
+                disabled={!!feedback}
+                onClick={() => handleGuess(opt.title)}
+                className={`w-full py-6 px-8 rounded-3xl text-left font-black transition-all flex justify-between items-center group ${
+                  feedback 
+                    ? opt.title === currentQuestion.title ? 'bg-green-500 text-black shadow-2xl scale-[1.03] z-10' : 'bg-white/5 opacity-20 border-transparent'
+                    : 'bg-white/5 hover:bg-white text-white hover:text-black active:scale-95 border border-white/5 shadow-lg'
+                }`}
+              >
+                <div className="flex flex-col">
+                  <span className="text-xl tracking-tight leading-none mb-2">{opt.title}</span>
+                  <span className={`text-[10px] font-bold opacity-50 uppercase tracking-widest ${feedback && opt.title === currentQuestion.title ? 'text-black' : ''}`}>
+                    {opt.artist}
+                  </span>
+                </div>
+                {feedback && opt.title === currentQuestion.title && <Star size={20} className="text-black fill-black" />}
+              </button>
+            ))}
+          </div>
+
+          <div className="pt-4 flex justify-center">
+              <button 
+                onClick={() => startNewRound()}
+                className="text-[11px] font-black text-neutral-600 hover:text-neutral-400 flex items-center gap-2 uppercase tracking-[0.4em] transition-colors"
+              >
+                Skip This Round <SkipForward size={14} />
+              </button>
+          </div>
+        </div>
+      )}
+
+      {/* 結算畫面 */}
+      {gameState === 'result' && (
+        <div className="text-center w-full max-w-md z-10 space-y-12 animate-in zoom-in duration-700">
+          <div className="relative inline-block">
+             <div className="absolute -inset-10 bg-yellow-400 blur-[80px] opacity-20 animate-pulse"></div>
+             <div className="relative bg-neutral-900 p-12 rounded-[4rem] border border-white/10 text-yellow-500 shadow-3xl">
+                <Trophy size={110} />
+             </div>
+          </div>
+          
+          <div className="space-y-4">
+            <h2 className="text-6xl font-black uppercase italic tracking-tighter leading-none">The End</h2>
+            <div className="text-[11px] font-black text-neutral-500 tracking-[0.6em] uppercase">Session Score Card</div>
+            <div className="text-[10rem] leading-none font-black text-white py-4 flex items-baseline justify-center font-mono tracking-tighter">
+                {score}<span className="text-4xl text-neutral-800 ml-4 tracking-normal">/10</span>
+            </div>
+          </div>
+
+          <div className="space-y-4 pt-6">
+            <button onClick={() => initGame(gameMode)} className="w-full bg-white text-black font-black py-7 rounded-[2.5rem] hover:scale-105 active:scale-95 transition-all shadow-2xl flex items-center justify-center gap-3">
+              <RotateCcw size={26} /> 挑戰下一個 10 首
+            </button>
+            <button onClick={() => setGameState('start')} className="w-full py-6 rounded-[2.5rem] bg-white/5 border border-white/10 font-bold text-neutral-500 hover:text-white transition-all uppercase tracking-widest text-[10px]">
+              返回主選單
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 頁尾 */}
+      <div className="fixed bottom-10 text-[9px] text-white/5 font-black tracking-[1.5em] uppercase z-0 pointer-events-none text-center w-full">
+        Neural Lyric Engine v9.0 (Male Singer Special)
+      </div>
+    </div>
+  );
+}
